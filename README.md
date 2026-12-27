@@ -96,3 +96,9 @@ Vue 3、TypeScript、Tailwind、Lucide 由 Vite 打包，Workers Static Assets �
 Node.js 24。运行 `npm ci`、`npm run check`、`npm test`、`npm run build`、`npm run mobile`、`npx wrangler deploy --dry-run`。浏览器测试默认使用 /usr/bin/chromium，可设置 CHROME_BIN。测试在本地 workerd / Miniflare 中执行，模拟源站和部署 API，浏览器测试使用真实构建和本地 Worker。不是实际手机或线上计费测试。
 
 交互调试时复制 .dev.vars.example 到 .dev.vars，只填本地测试密码和随机密钥。构建后执行 `npm run migrate` 和 `npm run dev`，访问本机 HTTPS 8787 端口。不要提交 .dev.vars 或 .deploy 开头的临时文件。
+
+## 开源许可
+
+R2 Fetch 采用 [GNU Affero 通用公共许可证第 3 版](LICENSE)（`AGPL-3.0-only`）。如果你修改了本项目并通过网络提供服务，须按协议第 13 条向所有通过网络与该修改版交互的用户显著提供免费获取该版本对应源代码的途径。
+
+第三方依赖保留各自的许可证。
