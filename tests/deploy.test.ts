@@ -46,8 +46,8 @@ test("模拟资源创建、重复部署及密钥保留", async () => {
         return domain ? [domain] : [];
       case "区域查询":
         return [{ id: "zone" }];
-      case "DNS 查询":
-        return [];
+      case "Worker 域名冲突预检":
+        return { conflicting: [], updated: [] };
       case "Worker 列表":
         return worker ? [worker] : [];
       case "Worker 设置":

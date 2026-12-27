@@ -24,7 +24,7 @@
 |---|---|---|
 | Account | Workers Scripts Edit、Workers CI Read | 发布 Worker、静态资源、Secrets 和定时器，检查 Builds 触发器 |
 | Account | D1 Edit、Workers R2 Storage Edit、Queues Edit | 初始化、迁移、私有性检查及队列绑定 |
-| Zone | Zone Read、DNS Read | 查找已激活区域、检查记录冲突 |
+| Zone | Zone Read | 查找已激活区域，冲突由 Workers 域名接口检查 |
 
 域名绑定使用 Workers Scripts 权限下的 Worker 自定义域名 API，无需全局 DNS 编辑权限。若账号的令牌策略另有限制，请按失败步骤核对，不要直接授予全账号管理员权限。只有部署步骤读取这五个 Secret。账号 ID 和 Token 不传给 Worker。建议保护 main 分支、审查工作流和依赖更新。不要开启 CI 调试或上传临时配置。
 

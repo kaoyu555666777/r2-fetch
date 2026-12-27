@@ -33,10 +33,7 @@ export function checkConflict(records, dns, name) {
     ),
     "域名已绑定其他 Worker 或环境，已停止",
   );
-  requireThat(
-    records.length || !dns.length,
-    "域名存在 DNS 记录，已停止，不会覆盖",
-  );
+  requireThat(!dns.length, "域名存在 DNS 记录，已停止，不会覆盖");
 }
 const cfg = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
 const {
@@ -168,11 +165,7 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
     labels.shift();
   }
   requireThat(zone, "未找到已激活的 Cloudflare 区域");
-  const dns = await api(
-    "DNS 查询",
-    "/zones/" + zone.id + "/dns_records?name=" + host,
-  );
-  checkConflict(records, dns, name);
+  checkConflict(records, [], name);
   const worker = (await api("Worker 列表", base + "/workers/scripts")).find(
     (w) => w.id === name,
   );
@@ -299,7 +292,25 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
     !records.length ||
     records[0].enabled === false ||
     records[0].previews_enabled
-  )
+  ) {
+    // Use the same read-only conflict calculation as Wrangler. This doesn't
+    // require reading the zone's raw DNS records or granting DNS edit rights.
+    const diff = await api(
+      "Worker 域名冲突预检",
+      script + "/domains/changeset?replace_state=false",
+      origins,
+    );
+    requireThat(
+      Array.isArray(diff?.conflicting) && Array.isArray(diff?.updated),
+      "域名预检返回不完整，拒绝绑定",
+    );
+    checkConflict(records, diff.conflicting, name);
+    requireThat(
+      !diff.updated.some(
+        (x) => x.modified && !records.some((r) => r.id && r.id === x.id),
+      ),
+      "域名归属发生变化，已停止",
+    );
     await api(
       "绑定自定义域名，若冲突请人工检查",
       script + "/domains/records",
@@ -312,6 +323,7 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
       false,
       "PUT",
     );
+  }
   const access = await api("默认域名状态", script + "/subdomain");
   requireThat(
     !access.enabled && !access.previews_enabled,
