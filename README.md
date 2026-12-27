@@ -14,7 +14,7 @@
 |---|---|
 | CLOUDFLARE_ACCOUNT_ID | 目标账号的 32 位十六进制 ID，不是 Zone ID |
 | CLOUDFLARE_API_TOKEN | 上述自定义 Token，禁止使用 Global API Key |
-| ADMIN_PASSWORD | 密码管理器独立生成，至少 16 字符 |
+| ADMIN_PASSWORD | 密码管理器独立生成，建议至少 16 字符 |
 | SIGN_SECRET | 密码管理器独立随机生成，建议 64 个随机字母数字或 32 个随机字节的十六进制编码，不复用密码 |
 | CUSTOM_DOMAIN | 小写 ASCII 完整主机名，例如 `fetch.example.com`，不带协议、端口、路径、通配符、尾点或空格 |
 

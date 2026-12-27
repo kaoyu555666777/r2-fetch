@@ -136,11 +136,14 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
     /^[\da-f]{32}$/i.test(account) && /^\d+$/.test(repo),
     "账号或仓库 ID 格式无效",
   );
+  requireThat(ADMIN_PASSWORD.trim(), "ADMIN_PASSWORD 不能为空或纯空白");
   requireThat(
-    ADMIN_PASSWORD.length >= 16 &&
-      SIGN_SECRET.length >= 32 &&
-      SIGN_SECRET !== ADMIN_PASSWORD,
-    "管理密码至少 16 位，签名密钥至少 32 位且不能相同",
+    SIGN_SECRET.trim().length >= 32,
+    "SIGN_SECRET 太短，请使用密码管理器生成 64 位随机密钥并更新 GitHub Secret",
+  );
+  requireThat(
+    ADMIN_PASSWORD !== SIGN_SECRET,
+    "SIGN_SECRET 必须与 ADMIN_PASSWORD 独立，请重新随机生成 SIGN_SECRET",
   );
   const name = cfg.name,
     bucket = cfg.r2_buckets[0].bucket_name,
