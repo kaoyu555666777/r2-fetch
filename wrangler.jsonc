@@ -1,0 +1,11 @@
+{
+  "$schema":"node_modules/wrangler/config-schema.json",
+  "name":"r2-fetch","main":"worker/index.ts","compatibility_date":"2026-06-01",
+  "workers_dev":false,"preview_urls":false,
+  "assets":{"directory":"./dist","binding":"ASSETS","run_worker_first":["/api/*","/d/*","/health"]},
+  "vars":{"MAX_FILE_SIZE":"5000000000","MAX_STORAGE":"10000000000","FILE_TTL":"43200","LINK_TTL":"43200","MAX_TASKS":"3","MAX_RETRIES":"3","CHUNK_SIZE":"33554432","SOURCE_HOSTS":""},
+  "d1_databases":[{"binding":"DB","database_name":"r2-fetch-db","database_id":"00000000-0000-0000-0000-000000000000"}],
+  "r2_buckets":[{"binding":"BUCKET","bucket_name":"r2-fetch-storage"}],
+  "queues":{"producers":[{"binding":"DOWNLOAD_QUEUE","queue":"r2-fetch-queue"}],"consumers":[{"queue":"r2-fetch-queue","max_batch_size":1,"max_batch_timeout":1,"max_concurrency":3,"max_retries":3,"retry_delay":15}]},
+  "triggers":{"crons":["*/5 * * * *"]}
+}

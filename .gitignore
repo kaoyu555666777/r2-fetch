@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.dev.vars*
+!.dev.vars.example
+.env*
+.wrangler/
+.deploy*
+*.log
+coverage/
