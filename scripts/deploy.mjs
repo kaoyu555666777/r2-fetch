@@ -177,14 +177,25 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
       existing.some((x) => x.name === "PROJECT_REPO" && x.text === repo),
       "同名 Worker 不属于此仓库",
     );
+    requireThat(worker.tag, "无法确认 Worker 标识");
+    let triggers;
+    try {
+      triggers = await api(
+        "Workers Builds",
+        base + "/builds/workers/" + worker.tag + "/triggers",
+      );
+    } catch (err) {
+      if (
+        records.length &&
+        existing.some((x) => x.name === "CUSTOM_DOMAIN" && x.text === host)
+      ) {
+        report("无法检查 Builds，停止更新，仅验证已部署版本");
+        await check();
+      }
+      throw err;
+    }
     requireThat(
-      worker.tag &&
-        !(
-          await api(
-            "Workers Builds",
-            base + "/builds/workers/" + worker.tag + "/triggers",
-          )
-        ).length,
+      !triggers.length,
       "请先断开当前 Worker 的 Workers Builds 触发器",
     );
     const old = await api("旧域名", domains + "?service=" + name);
@@ -367,21 +378,44 @@ async function verify() {
   report("HTTPS、DNS 和健康检查通过。访问地址为 https://{CUSTOM_DOMAIN}/");
   let cookie = "";
   async function call(path, body) {
-    const res = await request("/api/" + path, {
-      method: body ? "POST" : "GET",
-      headers: {
-        origin,
-        cookie,
-        "Content-Type": "application/json",
-        "X-R2-Fetch": "1",
-      },
-      body: JSON.stringify(body),
-    });
-    requireThat(res.ok, "线上接口检查失败 HTTP " + res.status);
+    const operation =
+      path === "jobs" ? (body ? "提交" : "进度") : path.split("/").at(-1);
+    let res;
+    for (let i = 0; i < 3; i++) {
+      res = await request("/api/" + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+          origin,
+          ...(cookie ? { cookie } : {}),
+          "Content-Type": "application/json",
+          "X-R2-Fetch": "1",
+        },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) break;
+      const text = await res.text();
+      const code = text.match(
+        /(?:error code:|Error|data-code=)[" ]*(1\d{3})\b/i,
+      )?.[1];
+      const reason =
+        operation +
+        " 检查 HTTP " +
+        res.status +
+        (code ? " Cloudflare " + code : "");
+      if (
+        res.status < 500 ||
+        i === 2 ||
+        !["login", "进度", "link"].includes(operation)
+      )
+        throw new SafeError(reason);
+      report(reason + "，等待边缘节点就绪后重试");
+      await sleep(5000);
+    }
     if (path === "login") cookie = res.headers.get("set-cookie").split(";")[0];
     return res.json();
   }
   await call("login", { password: ADMIN_PASSWORD });
+  report("线上登录通过");
   const source =
     "https://raw.githubusercontent.com/github/gitignore/main/Node.gitignore";
   const name = "smoke-" + randomUUID();
@@ -396,7 +430,7 @@ async function verify() {
       "公开测试源不可用",
     );
     const content = await original.text();
-    const r = await call("jobs", { urls: [source], name });
+    const r = await call("jobs", { urls: [source + "?test=" + name], name });
     requireThat(!r.errors.length, "测试文件重复或不在白名单");
     for (let i = 0; i < 30; i++) {
       await sleep(3000);
@@ -422,7 +456,10 @@ async function verify() {
     }
     throw new SafeError("测试转存超时");
   } finally {
-    if (id) await call("jobs/" + id + "/delete", {});
+    if (id)
+      await call("jobs/" + id + "/delete", {}).catch(() =>
+        report("测试文件等待自动过期"),
+      );
     await call("logout", {});
   }
 }
