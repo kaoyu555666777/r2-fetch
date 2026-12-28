@@ -40,12 +40,11 @@ const {
   CUSTOM_DOMAIN: host,
   CLOUDFLARE_ACCOUNT_ID: account,
   CLOUDFLARE_API_TOKEN: token,
-  ADMIN_PASSWORD,
   SIGN_SECRET,
   GITHUB_REPOSITORY_ID: repo,
 } = process.env;
 const base = "/accounts/" + account;
-const secretKeys = { ADMIN_PASSWORD, SIGN_SECRET };
+
 const configFile = ".deploy.json",
   secretFile = ".deploy-secrets.json",
   workerFile = ".deploy-worker.json";
@@ -125,7 +124,6 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
   for (const k of [
     "CLOUDFLARE_ACCOUNT_ID",
     "CLOUDFLARE_API_TOKEN",
-    "ADMIN_PASSWORD",
     "SIGN_SECRET",
   ])
     requireThat(process.env[k], k + " 未配置");
@@ -133,13 +131,17 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
     /^[\da-f]{32}$/i.test(account) && /^\d+$/.test(repo),
     "账号或仓库 ID 格式无效",
   );
-  requireThat(ADMIN_PASSWORD.trim(), "ADMIN_PASSWORD 不能为空或纯空白");
+  const admin = process.env.ADMIN_PASSWORD;
+  const passwordRequired = Boolean(admin?.trim());
+  const secretKeys = passwordRequired
+    ? { ADMIN_PASSWORD: admin, SIGN_SECRET }
+    : { SIGN_SECRET };
   requireThat(
     SIGN_SECRET.trim().length >= 32,
     "SIGN_SECRET 太短，请使用密码管理器生成 64 位随机密钥并更新 GitHub Secret",
   );
   requireThat(
-    ADMIN_PASSWORD !== SIGN_SECRET,
+    admin !== SIGN_SECRET,
     "SIGN_SECRET 必须与 ADMIN_PASSWORD 独立，请重新随机生成 SIGN_SECRET",
   );
   const name = cfg.name,
@@ -268,6 +270,9 @@ export async function deploy(api = cf, run = wrangler, check = verify) {
   cfg.d1_databases[0].database_id = db.uuid;
   cfg.vars.CUSTOM_DOMAIN = host;
   cfg.vars.PROJECT_REPO = repo;
+  cfg.vars.AUTH_MODE = passwordRequired ? "password" : "open";
+  if (!passwordRequired)
+    report("警告：管理员免密访问已启用，所有可访问站点的人均可管理文件。");
   cfg.queues.consumers[0].max_concurrency = Number(cfg.vars.MAX_TASKS);
   cfg.routes = [route];
   // Wrangler in CI forces DNS overrides. Submit custom_domain routes separately
@@ -414,8 +419,21 @@ async function verify() {
     if (path === "login") cookie = res.headers.get("set-cookie").split(";")[0];
     return res.json();
   }
-  await call("login", { password: ADMIN_PASSWORD });
-  report("线上登录通过");
+  const password = process.env.ADMIN_PASSWORD;
+  if (password?.trim()) {
+    requireThat(
+      (await request("/api/jobs")).status === 401,
+      "已配置管理密码，但未登录访问检查未返回 401",
+    );
+    await call("login", { password });
+    report("线上登录通过");
+  } else {
+    requireThat(
+      (await call("jobs")).passwordRequired === false,
+      "免密访问验证失败",
+    );
+    report("线上免密访问通过");
+  }
   const source =
     "https://raw.githubusercontent.com/github/gitignore/main/Node.gitignore";
   const name = "smoke-" + randomUUID();
@@ -460,7 +478,7 @@ async function verify() {
       await call("jobs/" + id + "/delete", {}).catch(() =>
         report("测试文件等待自动过期"),
       );
-    await call("logout", {});
+    if (cookie) await call("logout", {});
   }
 }
 export function cleanup() {

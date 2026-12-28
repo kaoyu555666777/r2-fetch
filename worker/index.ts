@@ -19,7 +19,7 @@ import { consume, create, remove, sweep } from "./tasks";
 
 export const app = new Hono<{
   Bindings: Env;
-  Variables: { session: string };
+  Variables: { session: string; passwordRequired: boolean };
 }>();
 app.onError((err, c) =>
   err instanceof Invalid
@@ -62,8 +62,12 @@ const attrs = {
 } as const;
 app.use("/api/*", async (c, next) => {
   const e = c.env;
-  if (!e.ADMIN_PASSWORD || !e.SIGN_SECRET || e.SIGN_SECRET.length < 32)
-    return c.json({ error: "请配置管理密码和签名密钥" }, 503);
+  if (!e.SIGN_SECRET || e.SIGN_SECRET.trim().length < 32)
+    return c.json({ error: "请配置签名密钥" }, 503);
+  // Actions may retain an existing Worker secret after its GitHub counterpart is removed.
+  const admin = e.AUTH_MODE === "open" ? undefined : e.ADMIN_PASSWORD;
+  const passwordRequired = Boolean(admin?.trim());
+  c.set("passwordRequired", passwordRequired);
   if (c.req.method !== "GET") {
     if (
       c.req.header("Origin") !== "https://" + e.CUSTOM_DOMAIN ||
@@ -86,11 +90,13 @@ app.use("/api/*", async (c, next) => {
     ).first<number>("n");
     if (!count || count > (login ? 5 : 90))
       return c.json({ error: "操作过于频繁，请稍后再试" }, 429);
-    if (login) {
+    if (!passwordRequired && (login || c.req.path === "/api/logout"))
+      return c.json({ ok: true, passwordRequired: false });
+    if (login && admin) {
       const { password } = await c.req.json<{ password: string }>();
       if (
         typeof password !== "string" ||
-        (await hash(password)) !== (await hash(e.ADMIN_PASSWORD))
+        (await hash(password)) !== (await hash(admin))
       )
         return c.json({ error: "密码错误" }, 401);
       const token = crypto.randomUUID();
@@ -99,7 +105,7 @@ app.use("/api/*", async (c, next) => {
         sql(
           e,
           "INSERT INTO sessions VALUES(?,?)",
-          await mac(e, token + e.ADMIN_PASSWORD),
+          await mac(e, token + admin),
           t + 43200,
         ),
       ]);
@@ -107,8 +113,9 @@ app.use("/api/*", async (c, next) => {
       return c.json({ ok: true });
     }
   }
+  if (!passwordRequired) return next();
   const token = getCookie(c, cookie);
-  const session = token && (await mac(e, token + e.ADMIN_PASSWORD));
+  const session = token && (await mac(e, token + admin));
   if (
     !session ||
     !(await sql(
@@ -135,6 +142,7 @@ app.get("/api/jobs", async (c) => {
   ).all();
   return c.json({
     jobs: results,
+    passwordRequired: c.get("passwordRequired"),
     capacity: +e.MAX_STORAGE,
     maximum: Math.min(5e9, +e.MAX_FILE_SIZE),
     ttl: +e.FILE_TTL,

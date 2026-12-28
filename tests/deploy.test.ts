@@ -30,6 +30,8 @@ test("域名校验与冲突保护", () => {
 test("模拟资源创建、重复部署及密钥保留", async () => {
   let db, bucket, queue, worker, domain;
   const owner: any = {};
+  const bindings = new Set<string>();
+  const original = process.env.ADMIN_PASSWORD;
   let creates = 0,
     writes = 0,
     checks = 0;
@@ -54,7 +56,7 @@ test("模拟资源创建、重复部署及密钥保留", async () => {
         return {
           bindings: [
             { name: "PROJECT_REPO", text: "123" },
-            ...["ADMIN_PASSWORD", "SIGN_SECRET"].map((name) => ({
+            ...[...bindings].map((name) => ({
               name,
               type: "secret_text",
             })),
@@ -95,22 +97,33 @@ test("模拟资源创建、重复部署及密钥保留", async () => {
   };
   const run = (_s: string, args: string[], file?: string) => {
     const cfg = JSON.parse(readFileSync(file || ".deploy.json", "utf8"));
+    const enabled = !!process.env.ADMIN_PASSWORD?.trim();
+    assert.equal(cfg.vars.AUTH_MODE, enabled ? "password" : "open");
+    const secrets = JSON.parse(readFileSync(".deploy-secrets.json", "utf8"));
+    if (!enabled) assert(!("ADMIN_PASSWORD" in secrets));
+    if (!worker) assert(secrets.SIGN_SECRET);
     if (!file) assert(cfg.routes[0].custom_domain);
     else {
       assert(!cfg.routes);
       worker = { id: "r2-fetch", tag: "tag" };
     }
-    if (args.includes("--secrets-file")) writes++;
+    if (args.includes("--secrets-file")) {
+      writes++;
+      Object.keys(secrets).forEach((k) => bindings.add(k));
+    }
   };
-  for (let i = 0; i < 2; i++)
+  for (const admin of [undefined, "", "  ", original, "", original]) {
+    if (admin === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = admin;
     try {
       await deploy(api, run, () => checks++);
     } finally {
       cleanup();
     }
-  assert.equal(checks, 2);
+  }
+  assert.equal(checks, 6);
   assert.equal(creates, 4);
-  assert.equal(writes, 1);
+  assert.equal(writes, 2);
   owner.repo = "unrelated";
   await assert.rejects(deploy(api, run), /归属/);
 });

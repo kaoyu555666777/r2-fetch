@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 export const origin = "https://fetch.example.com";
 export const password = crypto.randomUUID();
 export const chunk = 5242880;
-export async function runtime() {
+export async function runtime(overrides = {}) {
   const config = JSON.parse(readFileSync("wrangler.jsonc"));
   const script = (
     await build({
@@ -20,14 +20,17 @@ export async function runtime() {
     modules: true,
     script,
     compatibilityDate: config.compatibility_date,
-    bindings: {
-      ...config.vars,
-      CUSTOM_DOMAIN: "fetch.example.com",
-      SIGN_SECRET: crypto.randomUUID(),
-      ADMIN_PASSWORD: password,
-      CHUNK_SIZE: String(chunk),
-      MAX_STORAGE: String(2 * chunk),
-    },
+    bindings: Object.fromEntries(
+      Object.entries({
+        ...config.vars,
+        CUSTOM_DOMAIN: "fetch.example.com",
+        SIGN_SECRET: crypto.randomUUID(),
+        ADMIN_PASSWORD: password,
+        CHUNK_SIZE: String(chunk),
+        MAX_STORAGE: String(2 * chunk),
+        ...overrides,
+      }).filter(([, value]) => value !== undefined),
+    ),
     d1Databases: ["DB"],
     r2Buckets: ["BUCKET"],
     queueProducers: { DOWNLOAD_QUEUE: "download" },

@@ -1,3 +1,4 @@
+# Optional. Leave blank only if all visitors may manage files.
 ADMIN_PASSWORD=
 SIGN_SECRET=
 CUSTOM_DOMAIN=localhost:8787

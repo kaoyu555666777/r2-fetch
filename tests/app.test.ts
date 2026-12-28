@@ -212,3 +212,45 @@ test("Cloudflare 本地集成", async (t) => {
       n === 5 ? 429 : 401,
     );
 });
+
+for (const [label, bindings] of Object.entries({
+  未设置: { ADMIN_PASSWORD: undefined },
+  空字符串: { ADMIN_PASSWORD: "" },
+  空白: { ADMIN_PASSWORD: "  " },
+  部署后保留旧密码: { AUTH_MODE: "open" },
+})) {
+  test("免密访问：" + label, async (t) => {
+    const { mf, db } = await runtime(bindings);
+    t.after(() => mf.dispose());
+    const jobs = await mf.dispatchFetch(origin + "/api/jobs");
+    assert.equal(jobs.status, 200);
+    assert.equal(((await jobs.json()) as any).passwordRequired, false);
+    assert.equal(jobs.headers.get("set-cookie"), null);
+    const post = (path: string, from = origin) =>
+      mf.dispatchFetch(origin + "/api/" + path, {
+        method: "POST",
+        headers: {
+          origin: from,
+          "X-R2-Fetch": "1",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ urls: ["https://cdn.example.com/sample"] }),
+      });
+    assert.equal((await post("jobs", "https://other.example.com")).status, 403);
+    assert.equal((await post("jobs")).status, 200);
+    assert.equal((await post("login")).headers.get("set-cookie"), null);
+    assert.equal(
+      await db.prepare("SELECT count(*) AS n FROM sessions").first("n"),
+      0,
+    );
+    assert.equal(
+      (await mf.dispatchFetch(origin + "/d/invalid/file")).status,
+      403,
+    );
+  });
+}
+test("免密管理仍需签名密钥", async (t) => {
+  const { mf } = await runtime({ ADMIN_PASSWORD: "", SIGN_SECRET: "" });
+  t.after(() => mf.dispose());
+  assert.equal((await mf.dispatchFetch(origin + "/api/jobs")).status, 503);
+});

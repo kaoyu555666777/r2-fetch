@@ -72,6 +72,7 @@ const times = [600, 1800, 3600, 10800, 21600, 43200];
 const jobs = ref<Job[]>([]),
   clock = ref(Date.now() / 1000),
   auth = ref<boolean>(),
+  passwordRequired = ref(true),
   busy = ref(false),
   password = ref(""),
   input = ref(""),
@@ -172,6 +173,7 @@ async function refresh() {
     const v = await api("jobs");
     if (current !== generation) return;
     jobs.value = v.jobs;
+    passwordRequired.value = v.passwordRequired;
     auth.value = true;
     capacity.value = v.capacity;
     maximum.value = v.maximum;
@@ -312,7 +314,8 @@ function confirmDelete() {
       </button>
       <template v-if="auth"
         ><button title="设置" @click="open('转存设置')"><Settings /></button
-        ><button title="退出登录" @click="logout"><LogOut /></button
+        ><button v-if="passwordRequired" title="退出登录" @click="logout">
+          <LogOut /></button
       ></template>
     </div>
   </header>
@@ -340,8 +343,14 @@ function confirmDelete() {
     <template v-if="auth">
       <div class="flex items-center justify-between mb-5">
         <h1>云端转存</h1>
-        <small class="flex items-center gap-1"><ShieldCheck />私有存储</small>
+        <small v-if="passwordRequired" class="flex items-center gap-1"
+          ><ShieldCheck />私有存储</small
+        >
+        <small v-else class="danger">免密管理</small>
       </div>
+      <p v-if="!passwordRequired" class="danger mb-4">
+        当前未设置管理密码，所有能访问此页面的人都可以转存、下载和删除文件。
+      </p>
       <form class="panel composer" @submit.prevent="submit">
         <div class="entry">
           <Link2 /><textarea
@@ -380,8 +389,9 @@ function confirmDelete() {
       <section class="stats panel grid grid-cols-3">
         <div>
           <p><HardDrive />存储用量</p>
-          <strong>{{ bytes(used) }}</strong
-          ><small> / {{ bytes(capacity) }}</small>
+          <strong>{{ bytes(used) }}</strong><small>
+            / {{ bytes(capacity) }}</small
+          >
         </div>
         <div>
           <p><Files />文件总数</p>
@@ -400,8 +410,9 @@ function confirmDelete() {
           <article v-for="j in tasks" :key="j.id">
             <div class="grow min-w-0">
               <div class="flex gap-2">
-                <b class="truncate">{{ j.name }}</b
-                ><small class="shrink-0">{{ states[j.state] }}</small>
+                <b class="truncate">{{ j.name }}</b><small class="shrink-0">{{
+                  states[j.state]
+                }}</small>
               </div>
               <template v-if="active(j)"
                 ><progress v-if="j.size" :value="j.done" :max="j.size" />

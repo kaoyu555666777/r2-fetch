@@ -5,7 +5,8 @@ export interface Env {
   BUCKET: R2Bucket;
   DOWNLOAD_QUEUE: Queue<Message>;
   SIGN_SECRET: string;
-  ADMIN_PASSWORD: string;
+  ADMIN_PASSWORD?: string;
+  AUTH_MODE?: "open" | "password";
   CUSTOM_DOMAIN: string;
   SOURCE_HOSTS: string;
   MAX_FILE_SIZE: string;
